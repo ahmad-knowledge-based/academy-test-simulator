@@ -1,0 +1,62 @@
+name: Deploy ke GitHub Pages
+
+# Jalankan saat ada push ke main, atau dipicu manual dari tab Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Izin yang dibutuhkan untuk men-deploy ke GitHub Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Hanya satu deploy berjalan dalam satu waktu; antrean tidak dibatalkan.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # validate.py akan menggagalkan job ini (exit 1) bila ada soal yang
+      # skemanya salah ATAU kunci jawaban berkode tidak cocok dengan output.
+      # build.py menjalankan validator lagi lalu menyuntik questions.json
+      # ke index.html — sehingga halaman yang dideploy selalu sinkron.
+      - name: Validasi & build bank soal
+        run: python build.py
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      # Hanya publikasikan file yang dibutuhkan situs (index.html mandiri).
+      - name: Siapkan folder publikasi
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+
+      - name: Upload artifact Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy ke GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
